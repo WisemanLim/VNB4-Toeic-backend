@@ -1,4 +1,4 @@
-import { Controller, Get, Injectable, Module, Query, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Controller, Get, Injectable, Module, Query, Req, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { AuthGuard } from "@nestjs/passport";
 import { IsInt, IsOptional, IsString, Max, Min } from "class-validator";
@@ -31,6 +31,11 @@ class UsersService {
   /** Admin user list with optional search/role filter + cursor pagination. */
   async list(q: ListUsersQuery) {
     const take = Math.min(q.limit ?? 20, 100);
+    // An unknown cursor makes findMany throw a raw runtime error (500).
+    if (q.cursor) {
+      const exists = await this.prisma.user.findUnique({ where: { id: q.cursor }, select: { id: true } });
+      if (!exists) throw new BadRequestException("invalid cursor");
+    }
     const role = q.role && (q.role as Role) in Role ? (q.role as Role) : undefined;
     const where: Prisma.UserWhereInput = {
       deletedAt: null,

@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { AuthGuard } from "@nestjs/passport";
 import { BullModule, InjectQueue } from "@nestjs/bullmq";
 import { Queue } from "bullmq";
-import { IsArray, IsEnum, IsInt, IsOptional, IsString, Max, Min } from "class-validator";
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsEnum, IsInt, IsOptional, IsString, Max, Min } from "class-validator";
 import { Type } from "class-transformer";
 import { JobKind, JobStatus } from "@prisma/client";
 import { PrismaService } from "../../common/prisma/prisma.service";
@@ -16,8 +16,9 @@ enum TtsLocale { US = "en-US", GB = "en-GB", AU = "en-AU" }
 enum TtsProviderEnum { azure = "azure", polly = "polly", google = "google", piper = "piper" }
 
 class TtsBatchDto {
-  @IsArray() @IsString({ each: true }) wordIds!: string[];
-  @IsArray() @IsEnum(TtsLocale, { each: true }) locales!: TtsLocale[];
+  // Every word × locale is a paid synthesis call.
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsString({ each: true }) wordIds!: string[];
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(3) @IsEnum(TtsLocale, { each: true }) locales!: TtsLocale[];
   @IsOptional() @IsEnum(TtsProviderEnum) provider?: TtsProviderEnum;
 }
 
@@ -43,12 +44,13 @@ class TtsService {
         payload: { wordIds: dto.wordIds, locales: dto.locales, provider, requestedBy },
       },
     });
+    const batchSize = dto.wordIds.length * dto.locales.length;
     const enqueued = await Promise.all(
       dto.wordIds.flatMap((wordId) =>
         dto.locales.map((locale) =>
           this.queue.add(
             "tts.generate",
-            { wordId, locale, provider, requestedBy, jobId: job.id },
+            { wordId, locale, provider, requestedBy, jobId: job.id, batchSize },
             { attempts: 3, backoff: { type: "exponential", delay: 5_000 } },
           ),
         ),

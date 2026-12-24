@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { Part, Prisma } from "@prisma/client";
 import { PrismaService } from "../../common/prisma/prisma.service";
 import { CreateWordDto, ListWordsQuery, UpdateWordDto } from "./dto/word.dto";
@@ -14,6 +14,11 @@ export class WordsService {
   async list(q: ListWordsQuery) {
     const take = Math.min(q.limit ?? 20, 100);
     const skip = q.cursor ? 1 : 0;
+    // An unknown cursor makes findMany throw a raw runtime error (500).
+    if (q.cursor) {
+      const exists = await this.prisma.word.findUnique({ where: { id: q.cursor }, select: { id: true } });
+      if (!exists) throw new BadRequestException("invalid cursor");
+    }
     const where: Prisma.WordWhereInput = {
       deletedAt: null,
       ...(q.part ? { part: PART_MAP[q.part] } : {}),

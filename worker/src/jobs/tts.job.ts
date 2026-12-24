@@ -7,6 +7,9 @@ export interface TtsJobData {
   locale: TtsLocaleStr;
   provider: TtsProviderId;
   requestedBy?: string;
+  /** Job row of the batch and how many queue jobs belong to it. */
+  jobId?: string;
+  batchSize?: number;
 }
 
 const LOCALE_MAP: Record<TtsLocaleStr, Locale> = {

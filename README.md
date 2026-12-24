@@ -44,7 +44,19 @@ backend/
 
 부팅 시 `AuthService.onApplicationBootstrap()` 가 env 기반 기본 관리자를 보장(create-if-absent, role=admin).
 설정은 **ops/env** (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` / `SEED_ADMIN_NAME`).
-기존 계정 비밀번호는 덮어쓰지 않음(운영자 변경 보존). `SEED_ADMIN_PASSWORD` 비우면 비활성.
+기존 계정 비밀번호는 덮어쓰지 않음(운영자 변경 보존). `SEED_ADMIN_PASSWORD` 비우면 비활성(기본값).
+로컬에서는 `api/.env` 에 직접 정한 비밀번호를 넣고 부팅하면 생성됨. 같은 이메일로 먼저 가입된 미검증 계정은 admin 으로 승격하지 않음.
+
+## 인증 / 보안 설정
+
+- **`JWT_SECRET`**: 운영(`NODE_ENV=production` 또는 `ENV=prod`)에서는 32자 이상 필수, 없으면 부팅 실패. 개발에서 비우면 프로세스마다 임의 값 사용(재시작 시 재로그인).
+- **토큰**: access 토큰만 API 에 사용 가능. refresh 토큰은 DB 에 SHA-256 해시로 저장. `POST /auth/refresh` `{refreshToken}` → 새 토큰 쌍(기존 것은 폐기, 폐기된 토큰 재사용 시 해당 사용자의 모든 세션 종료), `POST /auth/logout` `{refreshToken}`.
+- **Google 연결**: Google 이 이메일을 검증한 경우에만 허용. 같은 이메일의 비밀번호 계정이 있으면 409 와 `linkToken`(10분) 반환 → 비밀번호로 로그인 후 `POST /auth/link` `{linkToken}` 으로 연결.
+- **요청 제한**: IP·라우트당 100회/분, 인증 라우트 10회/분. 프록시 뒤라면 `TRUST_PROXY`(홉 수) 설정 필요.
+- **CORS**: `CORS_ORIGINS`(쉼표 구분). 운영에서 비우면 교차 출처 브라우저 요청 차단 → 관리 콘솔 origin 을 넣을 것.
+- **Swagger `/docs`**: 운영에서는 비활성.
+- **역할**: 역할이 필요한 라우트는 요청마다 DB 에서 역할을 다시 확인 → 권한 회수가 즉시 적용.
+- **TTS 배치**: 한 요청에 `wordIds` 1~500개, 로케일 1~3개.
 
 > **JWT 부트 버그 수정**: `JwtModule.register({secret: process.env.JWT_SECRET})` 는 import 시점에 평가돼
 > ConfigModule이 `.env*` 를 로드하기 전 fallback 시크릿으로 서명 → strategy(DI 시점, 실시크릿 검증)와 불일치로

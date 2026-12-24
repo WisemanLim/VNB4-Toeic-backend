@@ -1,10 +1,10 @@
 import { Body, Controller, Get, Module, Post, Query, Req, UseGuards } from "@nestjs/common";
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { AuthGuard } from "@nestjs/passport";
 import { IsInt, IsOptional, IsString, Max, Min } from "class-validator";
 import { Type } from "class-transformer";
-import { SrsState } from "@prisma/client";
+import { Prisma, SrsState } from "@prisma/client";
 import { PrismaService } from "../../common/prisma/prisma.service";
 
 /**
@@ -40,7 +40,7 @@ class DueQuery {
 }
 
 @Injectable()
-class ProgressService {
+export class ProgressService {
   constructor(private readonly prisma: PrismaService) {}
 
   due(userId: string, limit = 30) {
@@ -60,9 +60,6 @@ class ProgressService {
       easeFactor: 2.5,
       repetitions: 0,
       intervalDays: 0,
-      lapses: 0,
-      correctCount: 0,
-      wrongCount: 0,
     };
 
     const next = sm2(dto.grade, cur.easeFactor, cur.repetitions, cur.intervalDays);
@@ -70,7 +67,7 @@ class ProgressService {
     const state: SrsState =
       next.repetitions === 0 ? SrsState.learning : next.intervalDays >= 21 ? SrsState.mastered : SrsState.review;
 
-    return this.prisma.progress.upsert({
+    const upsert = this.prisma.progress.upsert({
       where: { userId_wordId: { userId, wordId: dto.wordId } },
       update: {
         state,
@@ -79,9 +76,10 @@ class ProgressService {
         repetitions: next.repetitions,
         lastReview: new Date(),
         dueAt,
-        lapses: dto.grade < 3 ? cur.lapses + 1 : cur.lapses,
-        correctCount: dto.grade >= 3 ? cur.correctCount + 1 : cur.correctCount,
-        wrongCount: dto.grade < 3 ? cur.wrongCount + 1 : cur.wrongCount,
+        // Counted in the database so concurrent grades are not lost.
+        lapses: { increment: dto.grade < 3 ? 1 : 0 },
+        correctCount: { increment: dto.grade >= 3 ? 1 : 0 },
+        wrongCount: { increment: dto.grade < 3 ? 1 : 0 },
         lessonId: dto.lessonId,
       },
       create: {
@@ -97,6 +95,13 @@ class ProgressService {
         correctCount: dto.grade >= 3 ? 1 : 0,
         wrongCount: dto.grade < 3 ? 1 : 0,
       },
+    });
+    return upsert.catch((e: unknown) => {
+      // Foreign key violation: there is no such word (or lesson).
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003") {
+        throw new NotFoundException("word or lesson not found");
+      }
+      throw e;
     });
   }
 

@@ -9,3 +9,13 @@ packages:
 # install/postinstall 모두 허용. dev 환경 + 표준 OSS dep 한정이므로 안전.
 # 새 dep 추가 시 pnpm-lock.yaml 변경분 리뷰 필수.
 dangerouslyAllowAllBuilds: true
+
+# NestJS 10 이 정확한 버전으로 고정한 의존성 중 보안 수정본이 나온 것 (같은 메이저).
+# NestJS 11 로 올리면 제거.
+overrides:
+  "@nestjs/platform-express>body-parser": ^1.20.9
+  "@nestjs/platform-express>multer": ^2.5.0
+  "@nestjs/swagger>js-yaml": ^4.3.2
+  "@nestjs/swagger>lodash": ^4.18.0
+  "@nestjs/config>lodash": ^4.18.0
+  qs: ^6.16.1

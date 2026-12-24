@@ -44,7 +44,19 @@ backend/
 
 At boot, `AuthService.onApplicationBootstrap()` guarantees an env-based default admin (create-if-absent, role=admin).
 Configuration lives in **ops/env** (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` / `SEED_ADMIN_NAME`).
-The password of an existing account is not overwritten (preserving operator changes). Leaving `SEED_ADMIN_PASSWORD` empty disables it.
+The password of an existing account is not overwritten (preserving operator changes). Leaving `SEED_ADMIN_PASSWORD` empty disables it (the default).
+Locally, put a password of your own in `api/.env` and boot. An unverified account that signed up with the same email first is not promoted to admin.
+
+## Auth / security settings
+
+- **`JWT_SECRET`**: at least 32 characters in production (`NODE_ENV=production` or `ENV=prod`), or the API refuses to start. Empty in development: a random value per process (log in again after a restart).
+- **Tokens**: only access tokens open the API. Refresh tokens are stored as SHA-256 hashes. `POST /auth/refresh` `{refreshToken}` → a new pair (the old one is revoked; replaying a revoked token ends all of that user's sessions), `POST /auth/logout` `{refreshToken}`.
+- **Google linking**: only when Google asserts a verified email. If a password account has that email, the API answers 409 with a `linkToken` (10 minutes) → log in with the password, then `POST /auth/link` `{linkToken}`.
+- **Rate limits**: 100/min per IP and route, 10/min on auth routes. Behind a proxy, set `TRUST_PROXY` (number of hops).
+- **CORS**: `CORS_ORIGINS` (comma-separated). Empty in production blocks cross-origin browser requests → list the admin console's origin.
+- **Swagger `/docs`**: disabled in production.
+- **Roles**: role-protected routes re-read the role from the database on every request, so revoking it takes effect immediately.
+- **TTS batches**: 1-500 `wordIds` and 1-3 locales per request.
 
 > **JWT boot bug fix**: `JwtModule.register({secret: process.env.JWT_SECRET})` is evaluated at import time and
 > signs with a fallback secret before ConfigModule loads `.env*` → mismatch with the strategy (validated against the real secret at DI time),

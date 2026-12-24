@@ -2,6 +2,7 @@
  * S3-compatible object storage. Works with AWS S3, Cloudflare R2, MinIO (dev).
  * License: @aws-sdk Apache-2.0.
  */
+import { createHash } from "node:crypto";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 
 const s3 = new S3Client({
@@ -29,5 +30,7 @@ export async function uploadS3(args: { key: string; body: Buffer; contentType: s
       CacheControl: "public, max-age=31536000, immutable",
     }),
   );
-  return PUBLIC_BASE ? `${PUBLIC_BASE}/${args.key}` : `s3://${BUCKET}/${args.key}`;
+  // Regenerated audio overwrites the same key; the version makes caches fetch it.
+  const version = createHash("sha256").update(args.body).digest("hex").slice(0, 12);
+  return PUBLIC_BASE ? `${PUBLIC_BASE}/${args.key}?v=${version}` : `s3://${BUCKET}/${args.key}`;
 }

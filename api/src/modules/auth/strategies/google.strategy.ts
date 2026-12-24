@@ -19,9 +19,12 @@ export class GoogleStrategy extends PassportStrategy(Strategy, "google") {
     profile: Profile,
     done: VerifyCallback,
   ) {
+    const email = profile.emails?.[0];
     done(null, {
       id: profile.id,
-      email: profile.emails?.[0]?.value ?? "",
+      email: email?.value,
+      // Typed as boolean, but Google has also sent it as the string "true".
+      emailVerified: String(email?.verified) === "true",
       displayName: profile.displayName,
       photo: profile.photos?.[0]?.value,
     });
